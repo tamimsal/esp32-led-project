@@ -69,19 +69,6 @@
     gap: 12px;
     flex-wrap: wrap;
   }
-  .input {
-    padding: 12px 14px;
-    font-size: 1rem;
-    border-radius: 10px;
-    border: 1px solid #d0d0d5;
-    outline: none;
-    width: 220px;
-    transition: box-shadow .2s ease, border-color .2s ease;
-  }
-  .input:focus {
-    border-color: #5b9cff;
-    box-shadow: 0 0 0 3px rgba(91,156,255,0.15);
-  }
   .helper {
     font-size: .9rem;
     color: #777;
@@ -96,93 +83,57 @@
 <header>
   <img src="https://aeliasoft.com/wp-content/uploads/2025/05/aeliasoft-logo-F-1.webp" alt="Aeliasoft Logo" />
   <h1>Meeting Light Control</h1>
-  <p id="msg">Select a light to control</p>
+  <p id="msg">Control all meeting room lights</p>
 </header>
 
 <main>
   <div class="container">
-    <div class="row" style="margin: 12px 0 6px;">
-      <select id="lightSelect" class="input" style="width: 240px;">
-        <option value="">Select a light...</option>
-        <option value="1111">Light1</option>
-        <option value="3333">Light2</option>
-        <option value="4444">Light3</option>
-        <option value="2222">BOSS light</option>
-      </select>
-    </div>
-    <div id="pinHelper" class="helper">Select which light you want to control.</div>
     <div class="row" style="margin-top: 16px;">
       <button id="btnOn" class="on" onclick="send('ON')">ON</button>
       <button id="btnOff" class="off" onclick="send('OFF')">OFF</button>
     </div>
-    <div id="msg" class="helper" style="margin-top: 14px;"></div>
+    <div id="statusMsg" class="helper" style="margin-top: 14px;"></div>
   </div>
 </main>
 
 <script>
-const SERVER_URL = 'https://esp32-led-project.onrender.com'; 
+const SERVER_URL = 'https://esp32-led-project.onrender.com';
 const DEVICE_ID = 'esp32-1';
 const KEY = 'supersecret';
 
 async function send(cmd) {
+  const onBtn = document.getElementById('btnOn');
+  const offBtn = document.getElementById('btnOff');
+  const statusMsg = document.getElementById('statusMsg');
+
   try {
-    const lightSelect = document.getElementById('lightSelect');
-    const helper = document.getElementById('pinHelper');
-    const onBtn = document.getElementById('btnOn');
-    const offBtn = document.getElementById('btnOff');
-
-    const pinVal = lightSelect.value;
-    if (!pinVal) {
-      helper.textContent = 'Please select a light.';
-      helper.classList.remove('msg-success');
-      helper.classList.add('msg-error');
-      document.getElementById('msg').textContent = '';
-      return;
-    }
-
     onBtn.disabled = true; offBtn.disabled = true;
     onBtn.style.opacity = '0.7'; offBtn.style.opacity = '0.7';
-    helper.textContent = 'Sending command...';
-    helper.classList.remove('msg-error');
-    helper.classList.remove('msg-success');
+    statusMsg.textContent = 'Sending command...';
+    statusMsg.classList.remove('msg-error', 'msg-success');
 
     const res = await fetch(SERVER_URL + '/api/cmd', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ device: DEVICE_ID, action: cmd, pin: pinVal, key: KEY })
+      body: JSON.stringify({ device: DEVICE_ID, action: cmd, key: KEY })
     });
     const data = await res.json().catch(() => ({}));
     const delivered = data.delivered ? ' (delivered)' : ' (queued)';
-    const msg = document.getElementById('msg');
+
     if (res.ok) {
-      helper.textContent = 'Command sent successfully.';
-      helper.classList.remove('msg-error');
-      helper.classList.add('msg-success');
-      msg.textContent = `Sent ${cmd} ✅${delivered}`;
-      msg.classList.remove('msg-error');
-      msg.classList.add('msg-success');
+      statusMsg.textContent = `All lights ${cmd} ✅${delivered}`;
+      statusMsg.classList.remove('msg-error');
+      statusMsg.classList.add('msg-success');
     } else {
-      const isInvalidPin = data && data.error === 'invalid_pin';
-      helper.textContent = isInvalidPin ? 'Invalid PIN. Please try again.' : 'Failed to send command.';
-      helper.classList.remove('msg-success');
-      helper.classList.add('msg-error');
-      msg.textContent = isInvalidPin ? 'Invalid PIN ❌' : `Error ${res.status} ❌`;
-      msg.classList.remove('msg-success');
-      msg.classList.add('msg-error');
+      statusMsg.textContent = `Error ${res.status} ❌`;
+      statusMsg.classList.remove('msg-success');
+      statusMsg.classList.add('msg-error');
     }
   } catch {
-    const helper = document.getElementById('pinHelper');
-    helper.textContent = 'Network error. Please check your connection.';
-    helper.classList.remove('msg-success');
-    helper.classList.add('msg-error');
-    const msg = document.getElementById('msg');
-    msg.textContent = 'Network error ❌';
-    msg.classList.remove('msg-success');
-    msg.classList.add('msg-error');
-  }
-  finally {
-    const onBtn = document.getElementById('btnOn');
-    const offBtn = document.getElementById('btnOff');
+    statusMsg.textContent = 'Network error. Please check your connection. ❌';
+    statusMsg.classList.remove('msg-success');
+    statusMsg.classList.add('msg-error');
+  } finally {
     onBtn.disabled = false; offBtn.disabled = false;
     onBtn.style.opacity = '1'; offBtn.style.opacity = '1';
   }
