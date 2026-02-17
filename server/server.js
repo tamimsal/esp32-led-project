@@ -8,14 +8,6 @@ app.use(cors());
 app.use(express.json());
 
 const TOKEN = process.env.TOKEN || 'supersecret';
-// Simple PIN map -> channel number (1..4). Prefer environment variables in production.
-// Example env usage: PIN1=1234 PIN2=2345 PIN3=3456 PIN4=4567
-const PIN_TO_CHANNEL = new Map([
-  [(process.env.PIN1 || '1111'), 1],
-  [(process.env.PIN2 || '2222'), 2],
-  [(process.env.PIN3 || '3333'), 3],
-  [(process.env.PIN4 || '4444'), 4],
-]);
 
 // Maps to track device state
 const sockets = new Map();   // deviceId -> ws
@@ -24,30 +16,17 @@ const commands = new Map();  // deviceId -> "ON" | "OFF" (latest pending if devi
 // Simple health check
 app.get('/api/health', (req, res) => res.send('ok'));
 
-// Frontend posts a command. Accepts either:
-// - Legacy: { device, command: 'ON'|'OFF', key }
-// - PIN-based: { device, action: 'ON'|'OFF', pin, key }
 app.post('/api/cmd', (req, res) => {
-  const { device, command, action, key, pin } = req.body || {};
+  const { device, action, key } = req.body || {};
   if (key !== TOKEN) return res.status(401).json({ error: 'unauthorized' });
   if (!device) return res.status(400).json({ error: 'bad request' });
 
-  // Determine final command to send to device
-  let finalCmd = '';
-
-  const normalizedAction = String(action || command || '').toUpperCase();
+  const normalizedAction = String(action || '').toUpperCase();
   if (!['ON', 'OFF'].includes(normalizedAction)) {
     return res.status(400).json({ error: 'bad request' });
   }
 
-  if (typeof pin === 'string' && pin.length > 0) {
-    const channel = PIN_TO_CHANNEL.get(pin);
-    if (!channel) return res.status(403).json({ error: 'invalid_pin' });
-    finalCmd = `CH${channel}_${normalizedAction}`; // e.g., CH1_ON
-  } else {
-    // Legacy single-channel behavior (maps to CH1)
-    finalCmd = normalizedAction.startsWith('CH') ? normalizedAction : `CH1_${normalizedAction}`;
-  }
+  const finalCmd = `ALL_${normalizedAction}`;
 
   const ws = sockets.get(device);
 
@@ -55,7 +34,6 @@ app.post('/api/cmd', (req, res) => {
     ws.send(finalCmd);
     return res.json({ status: 'sent', device, command: finalCmd, delivered: true });
   } else {
-    // Device offline: remember the latest command and deliver on next connect
     commands.set(device, finalCmd);
     return res.json({ status: 'queued', device, command: finalCmd, delivered: false });
   }
